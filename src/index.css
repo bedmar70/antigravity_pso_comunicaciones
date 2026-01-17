@@ -1,0 +1,96 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Light Mode (Crextio/Dribbble Style) */
+  --bg-main: #FBF8F1;
+  --bg-gradient-start: #FBF8F1;
+  --bg-gradient-end: #F5EAD4;
+
+  --bg-surface: #FFFFFF;
+  --bg-surface-secondary: #F9FAFB;
+
+  --border-color: #E5E7EB;
+
+  --text-primary: #111827;
+  /* Dark Gray for main text */
+  --text-secondary: #4B5563;
+  --text-inverse: #FFFFFF;
+
+  --primary-color: #FBBF24;
+  /* Amber-400 (Yellow) */
+  --primary-dark: #D97706;
+
+  /* CRITICAL CONTRAST FIX: Text on top of Yellow must be DARK */
+  --text-on-primary: #1F2937;
+  /* Gray-800 */
+
+  --accent-color: #F59E0B;
+
+  --input-bg: #FFFFFF;
+  --input-border: #D1D5DB;
+
+  --success: #10B981;
+  --error: #EF4444;
+}
+
+.dark {
+  /* Dark Mode */
+  --bg-main: #0F172A;
+  --bg-gradient-start: #0F172A;
+  --bg-gradient-end: #0F172A;
+
+  --bg-surface: #1E293B;
+  --bg-surface-secondary: #0a0a0a;
+
+  --border-color: rgba(255, 255, 255, 0.1);
+
+  --text-primary: #F9FAFB;
+  --text-secondary: #9CA3AF;
+
+  --text-inverse: #000000;
+
+  --primary-color: #3B82F6;
+  /* Blue */
+  --primary-dark: #2563EB;
+
+  /* Text on top of Blue can be WHITE */
+  --text-on-primary: #FFFFFF;
+
+  --accent-color: #3B82F6;
+
+  --input-bg: #0F172A;
+  --input-border: #334155;
+
+  --success: #10B981;
+  --error: #EF4444;
+}
+
+body {
+  @apply bg-background text-text-primary antialiased;
+  font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+  /* Priority to Outfit */
+
+  background: linear-gradient(135deg, var(--bg-gradient-start) 0%, var(--bg-gradient-end) 100%);
+  min-height: 100vh;
+}
+
+/* Scrollbar customization */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-secondary);
+}
