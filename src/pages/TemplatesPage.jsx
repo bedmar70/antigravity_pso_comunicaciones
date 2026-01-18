@@ -1,16 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { useApp } from '../context/AppContext';
 import { useClickUp } from '../hooks/useClickUp';
 import { Save, Loader, Search, LayoutTemplate } from 'lucide-react';
 import clsx from 'clsx';
 import { parseTemplate } from '../utils/templateParser';
 
 const TemplatesPage = () => {
-    // In a real scenario, we'd get this ID from env or a settings selector
-    // For now, using a placeholder or we can ask user to input it if we want to be fancy.
-    // I'll leave it as a constant I can swap later.
-    const TEMPLATES_LIST_ID = import.meta.env.VITE_CLICKUP_TEMPLATES_LIST_ID || 'dummy_id';
-
-    const { fetchTemplates, updateTemplate, loading: hookLoading } = useClickUp();
+    const { selectedDocumentType } = useApp();
+    const { updateTemplate, fetchTemplatesN8N, loading: hookLoading } = useClickUp();
     const [templates, setTemplates] = useState([]);
     const [selectedTemplate, setSelectedTemplate] = useState(null);
     const [localDraft, setLocalDraft] = useState({ subject: '', body: '' });
@@ -18,17 +15,25 @@ const TemplatesPage = () => {
     const [searchTerm, setSearchTerm] = useState('');
 
     useEffect(() => {
-        // Mock data if no real ID is present, or try to fetch
-        if (TEMPLATES_LIST_ID === 'dummy_id') {
-            setTemplates([
-                { id: 't1', name: 'Plantilla Cliente - Fase 1', subject: 'Inicio Proyecto {nombre_proyecto}', body: 'Hola {nombre_cliente}, empezamos.' },
-                { id: 't2', name: 'Plantilla Proveedor - Solicitud', subject: 'Solicitud {nombre_proyecto}', body: 'Necesitamos X.' },
-                { id: 't3', name: 'Plantilla Comercial - Status', subject: 'Status Update', body: 'Todo va bien.' },
-            ]);
-        } else {
-            fetchTemplates(TEMPLATES_LIST_ID).then(setTemplates);
-        }
-    }, [fetchTemplates, TEMPLATES_LIST_ID]);
+        const loadTemplates = async () => {
+            console.log("Loading Templates from N8N...");
+            // Pass document type (e.g. 'Boceto', 'Cliché') to filter valid templates
+            const data = await fetchTemplatesN8N(selectedDocumentType?.name || '');
+
+            // Map N8N format to UI format
+            // N8N returns { id, name, subject, body, tags }
+            const mapped = data.map(t => ({
+                id: t.id,
+                name: t.name,
+                subject: t.subject || `(Sin Asunto) - ${t.name}`,
+                body: t.body || '',
+                tags: t.tags || []
+            }));
+
+            setTemplates(mapped);
+        };
+        loadTemplates();
+    }, [selectedDocumentType, fetchTemplatesN8N]);
 
     const handleSelect = (template) => {
         setSelectedTemplate(template);

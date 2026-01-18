@@ -5,7 +5,7 @@ import { Check, User, Users, Briefcase } from 'lucide-react';
 import clsx from 'clsx';
 
 const StakeholderSelector = () => {
-    const { stakeholders, updateStakeholder } = useApp();
+    const { stakeholders, updateStakeholder, updateDraft } = useApp();
     const { fetchStakeholders } = useClickUp();
 
     // List Ids usually from config
@@ -35,6 +35,14 @@ const StakeholderSelector = () => {
 
         const person = list.find(p => p.id === personId);
         updateStakeholder(type, { selected: person });
+
+        // Auto-fill CC/BCC in Draft
+        if (person) {
+            updateDraft(type, {
+                cc: person.cc || '',
+                bcc: person.bcc || ''
+            });
+        }
     };
 
     const Section = ({ type, title, icon: Icon, list, isMandatory = false }) => {
@@ -96,11 +104,10 @@ const StakeholderSelector = () => {
                         )}
 
                         {selected && (
-                            <div className="rounded bg-background/50 p-2 text-xs text-text-secondary border border-border/50">
-                                {selected.phone && <p><span className="text-text-primary/70">Tel/WhatsApp:</span> {selected.phone}</p>}
-                                <p><span className="text-text-primary/70">Email:</span> {selected.email || 'No definido'}</p>
-                                {selected.cc && <p><span className="text-text-primary/70">CC:</span> {selected.cc}</p>}
-                                {selected.bcc && <p><span className="text-text-primary/70">CCO:</span> {selected.bcc}</p>}
+                            <div className="rounded bg-background/50 p-2 text-xs text-text-secondary border border-border/50 grid grid-cols-1 gap-1">
+                                {selected.phone && <p><span className="text-text-primary/70 font-medium">Tel/Whatsapp:</span> {selected.phone}</p>}
+                                <p><span className="text-text-primary/70 font-medium">CC:</span> {selected.cc || '-'}</p>
+                                <p><span className="text-text-primary/70 font-medium">CCO:</span> {selected.bcc || '-'}</p>
                             </div>
                         )}
                     </div>

@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { clickupService } from '../services/clickupService';
+import { n8nService } from '../services/n8nService';
 
 // Hardcoded IDs for Lists based on prompt description - in real app these might be in env or fetched dynamically
 // The user prompt mentions specialized lists: Plantillas, Comerciales, Proveedores, Clientes.
@@ -11,130 +12,230 @@ export const useClickUp = () => {
     const [error, setError] = useState(null);
 
     const fetchProjects = useCallback(async (folderId) => {
-        if (!folderId) return [];
         setLoading(true);
         try {
-            // In ClickUp: "Proyectos" folder contains Lists. Each List is a Project according to prompt.
-            // "Carpeta/Folder 'Proyectos' -> Contiene una lista por cada proyecto"
-            // Wait, usually Lists contain Tasks. If "Each List is a Project", then tasks inside are project items?
-            // Or maybe "List 'Proyectos'" contains tasks which are projects?
-            // Prompt says: "Carpeta/Folder 'Proyectos' -> Contiene una lista por cada proyecto"
-            // This implies: Folder = "Proyectos", List = "Proyecto A", "Proyecto B".
-            // This is an unusual structure for many projects (Folder limit is 100 lists?).
-            // BUT let's follow prompt: "Carpeta/Folder 'Proyectos' -> Contiene una lista por cada proyecto"
-            const lists = await clickupService.getListsInFolder(folderId);
-            return lists.map(list => ({
-                id: list.id,
-                name: list.name,
-                // Add other metadata if needed
-            }));
+            // Call N8N Webhook to get projects
+            const data = await n8nService.getProjects();
+            console.log("HOOK DATA RECEIVED:", data);
+
+            // Check if it's wrapped in { data: [...] } or just [...]
+            let lists = data;
+            if (data && data.data && Array.isArray(data.data)) {
+                lists = data.data;
+            } else if (data && data.json && Array.isArray(data.json)) {
+                lists = data.json;
+            }
+
+            // Handle Single Object Response from N8N (Last Node execution mode often returns single JSON)
+            if (!Array.isArray(lists) && lists && (lists.id || lists.name || (lists.json && lists.json.id))) {
+                console.log("Single object detected from N8N, wrapping in array.");
+                lists = [lists];
+            }
+
+            if (Array.isArray(lists)) {
+                return lists.map(item => {
+                    // Handle N8N wrapping if items are like { json: { id, name } }
+                    const actualItem = item.json ? item.json : item;
+
+                    // Normalize custom_fields: Convert Object { "Key": "Value" } to ClickUp-style Array [{ name: "Key", value: "Value" }]
+                    let normalizedCustomFields = [];
+                    const fields = actualItem.custom_fields;
+
+                    if (Array.isArray(fields)) {
+                        normalizedCustomFields = fields;
+                    } else if (typeof fields === 'object' && fields !== null) {
+                        normalizedCustomFields = Object.entries(fields).map(([key, value]) => ({
+                            name: key,
+                            value: value
+                        }));
+                    }
+
+                    return {
+                        id: actualItem.id,
+                        name: actualItem.name,
+                        status: actualItem.status, // Preserve status object/string
+                        custom_fields: normalizedCustomFields // Always return array
+                    };
+                });
+            }
+            console.warn("Expected array but got:", data);
+            return [];
+
         } catch (err) {
-            setError(err.message);
+            console.error("Failed to fetch projects via N8N", err);
+            // Fallback to empty or keep error?
+            // setError(err.message); 
+            // For now, let's allow fallback to empty list to prevent crash
             return [];
         } finally {
             setLoading(false);
         }
     }, []);
 
-    const fetchStakeholders = useCallback(async (type) => {
+    const fetchProjectDetails = useCallback(async (projectId) => {
         setLoading(true);
-        // Map type to List ID (mock or env)
-        const listMap = {
-            'client': 'CLIENT_LIST_ID',
-            'provider': 'PROVIDER_LIST_ID',
-            'commercial': 'COMMERCIAL_LIST_ID'
-        };
-
         try {
-            // MOCK: In real app, await clickupService.getTasks(listMap[type]);
-            // Simulating API response with new structure
-            await new Promise(r => setTimeout(r, 600));
+            console.log("Fetching details via N8N for:", projectId);
+            const data = await n8nService.getProjectDetails(projectId);
+            console.log("Details Data from Hook:", data);
 
-            let data = [];
-            if (type === 'client') {
-                data = [
-                    {
-                        id: 'c1', name: 'Agrarsystem', custom_fields: [
-                            { name: 'Email Cliente Directo', value: 'prueba@agrarsystem.es' },
-                            { name: 'Email Clientes Varios', value: 'prueba@agrarsystem.es, bedmar70@gmail.com' },
-                            { name: 'Whatsapp Cliente', value: '666 77 78 66' }
-                        ]
-                    },
-                    {
-                        id: 'c2', name: 'Jesús Bédmar Guerrero', custom_fields: [
-                            { name: 'Email Clientes Varios', value: 'jesusbedmar.es@gmail.com' },
-                            { name: 'Whatsapp Cliente', value: '625 37 08 94' }
-                        ]
-                    }
-                ];
-            } else if (type === 'provider') {
-                data = [
-                    {
-                        id: 'p1', name: 'DIFLEX', custom_fields: [
-                            { name: 'Email Proveedor', value: 'a.casa-do@diflex.es' },
-                            { name: 'Email Proveedores Varios', value: 'b.otro@diflex.es, c.otro@diflex.es' },
-                            { name: 'Teléfono', value: '961 57 25 37' }
-                        ]
-                    },
-                    {
-                        id: 'p2', name: 'PUNTES', custom_fields: [
-                            { name: 'Email Proveedores Varios', value: 'prepressd1@puntes.es, sergio.cubero@puntes.es' },
-                            { name: 'Teléfono', value: '976 46 31 06' }
-                        ]
-                    }
-                ];
-            } else if (type === 'commercial') {
-                data = [
-                    {
-                        id: 'com1', name: 'Comercial 1', custom_fields: [
-                            { name: 'Email Comercial Varios', value: 'comercial1@empresa.com' },
-                            { name: 'Whatsapp', value: '600 00 00 01' }
-                        ]
-                    }
-                ];
+            // Robust unwrapping of N8N response
+            let items = data;
+            if (data && data.data) {
+                items = data.data;
+            } else if (data && data.json) {
+                items = data.json;
             }
 
-            // Parsing Logic
-            return data.map(task => {
-                const getField = (name) => task.custom_fields.find(f => f.name === name)?.value || '';
+            // If wrapped in array
+            console.log("Is Items Array?", Array.isArray(items));
+            if (Array.isArray(items)) {
+                console.log("Items Length:", items.length);
+                // If items are wrapped in { json: ... }
+                items = items.map(i => {
+                    const actualItem = i.json ? i.json : i;
 
-                let email = '';
-                let cc = '';
-                let bcc = '';
-                let phone = '';
+                    // Normalize custom_fields: Convert Object { "Key": "Value" } to ClickUp-style Array [{ name: "Key", value: "Value" }]
+                    let normalizedCustomFields = [];
+                    const fields = actualItem.custom_fields;
 
-                if (type === 'client') {
-                    email = getField('Email Cliente Directo');
-                    // "Email Clientes Varios" -> CC (comma separated)
-                    // If "Email Cliente Directo" is empty, maybe take first from Varios? 
-                    // Requirement: "De venir varios hay que enviarlos en CC". 
-                    cc = getField('Email Clientes Varios');
-                    phone = getField('Whatsapp Cliente');
-
-                    // Allow email fallback if direct is missing but varying exists? 
-                    // For now strict mapping.
-                    if (!email && cc) {
-                        // Optional: Strategy to pick one as main? 
-                        // Leaving logic simple as requested: Direct -> To, Varios -> CC.
+                    if (Array.isArray(fields)) {
+                        normalizedCustomFields = fields;
+                    } else if (typeof fields === 'object' && fields !== null) {
+                        normalizedCustomFields = Object.entries(fields).map(([key, value]) => ({
+                            name: key,
+                            value: value
+                        }));
                     }
-                } else if (type === 'provider') {
-                    email = getField('Email Proveedor');
-                    // "Email Proveedores Varios" -> BCC (CCO)
-                    bcc = getField('Email Proveedores Varios');
-                    phone = getField('Teléfono');
-                } else if (type === 'commercial') {
-                    // "Email Comercial Varios" -> Main Email (To/CC depends on context, usually CC for commercial)
-                    email = getField('Email Comercial Varios');
-                    phone = getField('Whatsapp');
+
+                    return {
+                        ...actualItem,
+                        custom_fields: normalizedCustomFields
+                    };
+                });
+            } else {
+                // Single object rule - apply same normalization if needed (though usually array check covers it)
+                const actualItem = items;
+                let normalizedCustomFields = [];
+                const fields = actualItem.custom_fields;
+                if (Array.isArray(fields)) {
+                    normalizedCustomFields = fields;
+                } else if (typeof fields === 'object' && fields !== null) {
+                    normalizedCustomFields = Object.entries(fields).map(([key, value]) => ({
+                        name: key,
+                        value: value
+                    }));
                 }
 
+                items = [{
+                    ...actualItem,
+                    custom_fields: normalizedCustomFields
+                }];
+            }
+
+            // Flatten if we got an array of arrays (common in some aggregation patterns)
+            if (items.length > 0 && Array.isArray(items[0])) {
+                items = items.flat();
+            }
+
+            return items;
+
+        } catch (err) {
+            console.error("Failed to fetch project details", err);
+            // Return empty array on error to be safe
+            return [];
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    const fetchHelpers = useCallback(async (type) => {
+        try {
+            const data = await n8nService.getHelpers(type);
+            // Unwrap standardized logic
+            let items = data;
+            if (data && data.json) items = data.json;
+            if (Array.isArray(items)) items = items.map(i => i.json ? i.json : i);
+            return items;
+        } catch (e) {
+            console.error(e);
+            return [];
+        }
+    }, []);
+
+    const fetchTemplatesN8N = useCallback(async (docType) => {
+        try {
+            const data = await n8nService.getTemplates(docType);
+            let items = data;
+            if (data && data.json) items = data.json;
+            if (Array.isArray(items)) items = items.map(i => i.json ? i.json : i);
+            return items;
+        } catch (e) {
+            console.error(e);
+            return [];
+        }
+    }, []);
+
+    const fetchStakeholders = useCallback(async (type) => {
+        setLoading(true);
+        try {
+            console.log(`Fetching Stakeholders (${type}) via N8N...`);
+            const n8nData = await n8nService.getHelpers(type);
+            console.log(`[hooks/useClickUp.js] getHelpers(${type}) Received:`, n8nData);
+
+            // Normalize N8N response types (Mock usually returns { json: ... })
+            let items = n8nData;
+            // 1. Check for wrapped { data: [...] } (Code Node fix)
+            if (n8nData && n8nData.data && Array.isArray(n8nData.data)) {
+                items = n8nData.data;
+            }
+            // 2. Check for standard n8n { json: [...] } or { json: { data: [] } }
+            else if (n8nData && n8nData.json) {
+                if (n8nData.json.data && Array.isArray(n8nData.json.data)) {
+                    items = n8nData.json.data;
+                } else {
+                    items = n8nData.json;
+                }
+            }
+            // 3. Fallback for single item execution (Webhook default)
+            else if (n8nData && n8nData.data && !Array.isArray(n8nData.data)) {
+                items = [n8nData.data];
+            }
+
+            // Ensure array
+            if (!Array.isArray(items)) {
+                items = [items];
+            } else {
+                // Map internal .json if needed, though our code node fix returns clean objects inside .data
+                items = items.map(i => i.json ? i.json : i);
+            }
+
+            // Filter empty items
+            items = items.filter(i => i && i.id);
+
+            // Mapper to Frontend structure
+            // Note: N8N Code Node provided (v1) returns id, name, email, phone, role.
+            // We now map 'Emails CC' and 'Emails CCO' from custom_fields if available.
+            return items.map(item => {
+                const cf = item.custom_fields || {};
+                // Handle both direct property access and array format from ClickUp
+                const getVal = (key) => {
+                    if (cf[key]) return cf[key];
+                    if (Array.isArray(cf)) {
+                        const found = cf.find(f => f.name === key);
+                        return found ? found.value : '';
+                    }
+                    return '';
+                };
+
                 return {
-                    id: task.id,
-                    name: task.name,
-                    email,
-                    cc,
-                    bcc,
-                    phone
+                    id: item.id,
+                    name: item.name,
+                    email: item.email || '',
+                    phone: item.phone || '',
+                    cc: item.cc || getVal('Emails CC') || '',
+                    bcc: item.bcc || getVal('Emails CCO') || '',
+                    role: item.role || ''
                 };
             });
 
@@ -327,9 +428,12 @@ export const useClickUp = () => {
         loading,
         error,
         fetchProjects,
-        fetchStakeholders,
         fetchTemplates,
+        fetchTemplatesN8N,
+        fetchStakeholders,
+        fetchHelpers,
+        fetchProjectDetails,
         updateTemplate,
-        updateStakeholder
+        updateStakeholder,
     };
 };

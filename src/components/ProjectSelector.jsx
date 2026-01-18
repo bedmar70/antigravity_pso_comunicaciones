@@ -4,31 +4,19 @@ import { useClickUp } from '../hooks/useClickUp';
 import { Search, Loader } from 'lucide-react';
 
 const ProjectSelector = () => {
-    const { setSelectedProject, selectedProject } = useApp();
-    const { fetchProjects, loading, error } = useClickUp();
+    const { setSelectedProject, selectedProject, setProjectDetails } = useApp();
+    const { fetchProjects, fetchProjectDetails, loading, error } = useClickUp();
     const [query, setQuery] = useState('');
     const [projects, setProjects] = useState([]);
     const [isOpen, setIsOpen] = useState(false);
+    const [fetchingDetails, setFetchingDetails] = useState(false);
 
     // Debounce search/fetch
     useEffect(() => {
         const loadProjects = async () => {
-            // TODO: Replace with actual Folder ID from env or settings
-            // We fetch all lists in the "Proyectos" folder
-            // The user must configure this ID in code or env
-            const FOLDER_ID = import.meta.env.VITE_CLICKUP_FOLDER_ID || 'ENTER_YOUR_FOLDER_ID';
-
-            if (FOLDER_ID && FOLDER_ID !== 'ENTER_YOUR_FOLDER_ID') {
-                const results = await fetchProjects(FOLDER_ID);
+            const results = await fetchProjects();
+            if (results && results.length > 0) {
                 setProjects(results);
-            } else {
-                // Mock for development if no ID
-                console.warn('No Folder ID provided. Using mock data.');
-                setProjects([
-                    { id: '1', name: 'Proyecto Alpha' },
-                    { id: '2', name: 'Reforma Oficinas' },
-                    { id: '3', name: 'Campaña Navidad' },
-                ]);
             }
         };
         loadProjects();
@@ -40,10 +28,22 @@ const ProjectSelector = () => {
             project.name.toLowerCase().includes(query.toLowerCase())
         );
 
-    const handleSelect = (project) => {
+    const handleSelect = async (project) => {
         setSelectedProject(project);
         setQuery(project.name);
         setIsOpen(false);
+
+        // Fetch details
+        setFetchingDetails(true);
+        try {
+            const details = await fetchProjectDetails(project.id);
+            console.log("Details set in Context:", details);
+            setProjectDetails(details);
+        } catch (e) {
+            console.error("Error fetching details on select:", e);
+        } finally {
+            setFetchingDetails(false);
+        }
     };
 
     return (
@@ -65,7 +65,7 @@ const ProjectSelector = () => {
                     className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-4 text-white placeholder-secondary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                     placeholder="Buscar proyecto..."
                 />
-                {loading && (
+                {(loading || fetchingDetails) && (
                     <div className="absolute right-3 top-1/2 -translate-y-1/2">
                         <Loader className="h-4 w-4 animate-spin text-secondary" />
                     </div>
