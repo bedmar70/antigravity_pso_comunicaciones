@@ -86,7 +86,7 @@ export const n8nService = {
      */
     getHelpers: async (type) => {
         try {
-            const WEBHOOK_HELPERS = '/webhook/antigravity/helpers';
+            const WEBHOOK_HELPERS = import.meta.env.VITE_N8N_WEBHOOK_HELPERS || '/webhook/antigravity/helpers';
             const response = await axios.post(WEBHOOK_HELPERS, { type });
             console.log(`[n8nService] getHelpers(${type}) Response:`, response.data);
             return response.data;
@@ -101,7 +101,7 @@ export const n8nService = {
      */
     getTemplates: async (documentType) => {
         try {
-            const WEBHOOK_TEMPLATES = '/webhook/antigravity/templates';
+            const WEBHOOK_TEMPLATES = import.meta.env.VITE_N8N_WEBHOOK_TEMPLATES || '/webhook/antigravity/templates';
             const response = await axios.post(WEBHOOK_TEMPLATES, { documentType });
             return response.data;
         } catch (error) {
